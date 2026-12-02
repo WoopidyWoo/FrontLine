@@ -3664,11 +3664,11 @@ const nameOf = pid => NET.names[pid] || (GM.g && GM.g.P[pid] && GM.g.P[pid].name
 function sdpInfo(sdp) { const r = { host: 0, mdns: 0, srflx: 0, relay: 0, v6: 0 }; for (const ln of String(sdp || '').split('\n')) { const m = ln.match(/^a=candidate:\S+ \d+ udp \d+ (\S+) \d+ typ (\w+)/i); if (!m) continue; if (m[2] === 'host') { r.host++; if (/\.local$/i.test(m[1])) r.mdns++; } else if (m[2] === 'srflx') r.srflx++; else if (m[2] === 'relay') r.relay++; if (m[1].includes(':')) r.v6++; } return r; }
 function netDiag(pc) {                                // plain-language reason a first link did not come up
   if (!pc) return 'No connection was started.';
-  pc.__st = pc.__st || null; const L = sdpInfo(pc.localDescription && pc.localDescription.sdp), R = sdpInfo(pc.remoteDescription && pc.remoteDescription.sdp), st = pc.iceConnectionState + '/' + pc.connectionState;
-  const lines = [`[build v15.3] State: ${st}. This device found ${L.host} local address${L.host === 1 ? '' : 'es'}${L.mdns ? ' (hidden as .local names)' : ''}, ${L.srflx} public via STUN. ` + (pc.remoteDescription ? `The other side offered ${R.host} local${R.mdns ? ' (.local)' : ''}, ${R.srflx} public.` : 'The other side\'s code has not been applied yet.')];
+  pc.__st = pc.__st || null; const L = sdpInfo(pc.localDescription && pc.localDescription.sdp), R = sdpInfo(pc.remoteDescription && pc.remoteDescription.sdp), st = pc.__st ? pc.__st.replace('last ICE state: ', '') + (pc.iceConnectionState === 'closed' ? ' (then closed)' : '') : pc.iceConnectionState + '/' + pc.connectionState;
+  const lines = [`[build v15.5] State: ${st}. This device found ${L.host} local address${L.host === 1 ? '' : 'es'}${L.mdns ? ' (hidden as .local names)' : ''}, ${L.srflx} public via STUN. ` + (pc.remoteDescription ? `The other side offered ${R.host} local${R.mdns ? ' (.local)' : ''}, ${R.srflx} public.` : 'The other side\'s code has not been applied yet.')];
   if (!L.srflx) lines.push('→ This device could not reach Google\'s STUN server (no public address found). A firewall, VPN, ad-blocker or strict network is blocking it.');
   else if (pc.remoteDescription && !R.srflx) lines.push('→ The OTHER device could not reach Google\'s STUN server, so it only has local addresses.');
-  else if ((L.mdns || R.mdns) && st.startsWith('checking') || st.startsWith('failed')) lines.push('→ Both sides have addresses but they cannot reach each other. On the same Wi-Fi this is usually router client isolation, hidden .local addresses that the other device cannot resolve, or a router that will not loop public traffic back inside. Try putting the phone on mobile data instead.');
+  else if (/^(checking|failed|disconnected)/.test(st)) lines.push('→ Both sides have addresses but they cannot reach each other. On the same Wi-Fi this is usually router client isolation, hidden .local addresses that the other device cannot resolve, or a router that will not loop public traffic back inside. Try putting the phone on mobile data instead.');
   if (pc.__log && pc.__log.length) lines.push('Timeline: ' + pc.__log.slice(-12).join(' · '));
   return lines.join(' ');
 }
@@ -3728,7 +3728,7 @@ async function netJoin(invite) {
   netClose(); NET.lastRep = ''; NET.role = 'guest'; NET.lost = false; NET.phase = 'lobby'; NET.me = 0; NET.hostPid = 1;
   const pc = new RTCPeerConnection(ICE), l = { pid: 1, pc, dc: null, seen: nowMs() }; NET.joinPc = pc; trackIce(pc);
   pc.ondatachannel = e => { l.dc = e.channel; wire(l); const up = () => { if (l.up) return; l.up = 1; NET.links.set(1, l); const hi = () => { if (l.dead || NET.players.length || NET.game) return; sendJ(l.dc, { k: 'hi', name: DB.name || 'Commander' }); later(hi, 1000); }; hi(); if (NET.onState) NET.onState('open'); }; l.dc.onopen = up; if (l.dc.readyState === 'open') up(); };
-  pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') linkDown(l); };
+  pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed' && l.up) linkDown(l); };   // before the host has applied our reply the checks cannot succeed: keep the connection alive instead of giving up
   await pc.setRemoteDescription({ type: 'offer', sdp: o.s }); await pc.setLocalDescription(await pc.createAnswer()); await gathered(pc);
   return pack({ t: 'a', s: pc.localDescription.sdp });
 }
