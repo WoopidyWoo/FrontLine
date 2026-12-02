@@ -40,6 +40,10 @@ Customize the number of bots in your match.
 
 Play without needing other human players.
 
+<img width="1280" height="913" alt="image" src="https://github.com/user-attachments/assets/d6e8bc6e-fdfa-4458-b7a5-bdb4975771a2" />
+
+<img width="1196" height="832" alt="image" src="https://github.com/user-attachments/assets/a8839291-9e5b-489b-a557-b31a52779b56" />
+
 **Military & Warfare**
 
 Build and expand your military.
@@ -50,6 +54,8 @@ Develop your military technology.
 
 Transport troops across water and launch operations overseas.
 
+<img width="1280" height="913" alt="image" src="https://github.com/user-attachments/assets/593b4adf-9e55-43f1-be7c-b95d46f02915" />
+
 **Economy & Development**
 
 Generate income and manage your resources.
@@ -59,6 +65,8 @@ Develop and upgrade your cities.
 Expand your economy to support your military.
 
 Compete for valuable geographical resources.
+
+<img width="1280" height="913" alt="image" src="https://github.com/user-attachments/assets/ddb9b68f-f41d-4090-b887-6d4e9666bf34" />
 
 **Naval Warfare**
 
