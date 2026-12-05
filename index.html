@@ -3433,6 +3433,7 @@ setInterval(() => {
   if (DEV.god) { p.gold = Math.max(p.gold, 5e5); p.troops = Math.max(p.troops, g.maxTroops(p)); }
   if (DEV.auto) { devBuildPass(g, p, 12); }
 }, 1500);
+window.addEventListener('keydown', e => { if (e.key === 'F3' && devOk()) { e.preventDefault(); GM.perf = !GM.perf; perfInit(); } });
 window.addEventListener('keydown', e => {
   if (!GM.g || $('#game').style.display !== 'block' || modal.classList.contains('show') || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = normKey(e);
