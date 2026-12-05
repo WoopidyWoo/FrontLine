@@ -3120,7 +3120,7 @@ let ownVer = 0, hiCv = null, hiCtx = null, hiImg = null, hiBuf32 = null, hiInfo 
 const HI_MIN_S = 2.4;
 function smoothLayer(v, shx, shy, now) {
   const g = GM.g, s = v.s, vw = innerWidth, vh = innerHeight, ox = v.ox + shx, oy = v.oy + shy, M = 56;
-  if (s < HI_MIN_S) { hiInfo = null; return null; }
+  if (s < HI_MIN_S || GM.noSmooth) { hiInfo = null; return null; }
   const fresh = hiInfo && hiInfo.own === ownVer && Math.abs(hiInfo.ox - ox) < .01 && Math.abs(hiInfo.oy - oy) < .01 && hiInfo.s === s;
   if (fresh || (hiInfo && now - hiT < 90)) return hiInfo;
   hiT = now;
@@ -3433,6 +3433,14 @@ setInterval(() => {
   if (DEV.god) { p.gold = Math.max(p.gold, 5e5); p.troops = Math.max(p.troops, g.maxTroops(p)); }
   if (DEV.auto) { devBuildPass(g, p, 12); }
 }, 1500);
+window.addEventListener('keydown', e => { if (e.key === 'F4' && devOk()) { e.preventDefault(); GM.noSmooth = !GM.noSmooth; toast('Smooth borders ' + (GM.noSmooth ? 'OFF' : 'ON')); } });
+function devGpu() { try { const c = document.createElement('canvas'), gl = c.getContext('webgl'), x = gl && gl.getExtension('WEBGL_debug_renderer_info'); return x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : (gl ? 'webgl (no info)' : 'no webgl'); } catch (e) { return '?'; } }
+window.addEventListener('keydown', e => { if (e.key !== 'F5' || !devOk() || !GM.perf) return; e.preventDefault();
+  const el = document.getElementById('perf'); if (!el) return; const g = GM.g;
+  const txt = `FRONTLINE perf @ ${Math.floor(g.time / 60)}:${String(Math.floor(g.time % 60)).padStart(2, '0')} · ${innerWidth}x${innerHeight} dpr ${GM.dpr} · lowGfx ${DB.set.lowGfx ? 'on' : 'off'} · ${g.P.length - 1} empires\n${el.textContent}\nGPU: ${devGpu()}`;
+  const ok = () => toast('Perf info copied — paste it in the chat');
+  const fb = () => { const t = document.createElement('textarea'); t.value = txt; t.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); ok(); } catch (er) { toast('Copy failed', true); } t.remove(); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(ok, fb); else fb(); });
 window.addEventListener('keydown', e => { if (e.key === 'F3' && devOk()) { e.preventDefault(); GM.perf = !GM.perf; perfInit(); } });
 window.addEventListener('keydown', e => {
   if (!GM.g || $('#game').style.display !== 'block' || modal.classList.contains('show') || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -4098,7 +4106,9 @@ function drawRangeUnion(pts, R, col, fill, T) {
   x.globalCompositeOperation = 'destination-out'; x.fillStyle = '#000'; x.fill(); x.globalCompositeOperation = 'destination-over'; x.fillStyle = fill; x.fill(); x.globalCompositeOperation = 'source-over';
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(rgCv, 0, 0); ctx.setTransform(d, 0, 0, d, 0, 0);
 }
+const PF = k => { if (!GM.perf) return; const t = performance.now(); const o = GM.pt || (GM.pt = {}); o[k] = (o[k] || 0) + (t - GM.pl); GM.pl = t; };
 function render(dtS) {
+  if (GM.perf) GM.pl = performance.now();
   const g = GM.g, v = GM.v, d = GM.dpr, now = performance.now(), T = now / 1000;
   flush();
   if (GM.shake > 0) GM.shake = Math.max(0, GM.shake - dtS * 14);
@@ -4114,8 +4124,10 @@ function render(dtS) {
   ctx.setTransform(d, 0, 0, d, 0, 0);
   const s = v.s, ox = v.ox + shx, oy = v.oy + shy, sx = x => ox + (x + .5) * s, sy = y => oy + (y + .5) * s, vw = innerWidth, vh = innerHeight;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  PF('terr');
   const bx0 = -ox / s - 3, bx1 = (vw - ox) / s + 3, by0 = -oy / s - 3, by1 = (vh - oy) / s + 3;      // visible tile window, used to skip off-screen entities before any drawing maths
   drawCaps(ctx, now, s, sx, sy, bx0, bx1, by0, by1); drawTutMarks(ctx, now, s, sx, sy);
+  PF('caps');
   // road & rail links with caravans
   if (g.links.length && s > .35) {
     // visible links are collected into a handful of paths (one per road/rail style) so thousands of links cost a few strokes
@@ -4143,6 +4155,7 @@ function render(dtS) {
     const a = GM.linkFrom, x1 = sx(a % W), y1 = sy((a / W) | 0); ctx.strokeStyle = '#5cc0ff'; ctx.lineWidth = 2; ctx.setLineDash([6, 5]); ctx.lineDashOffset = -T * 20; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(GM.mx, GM.my); ctx.stroke(); ctx.setLineDash([]);
     ctx.beginPath(); ctx.arc(x1, y1, Math.max(8, s * 2.2), 0, 7); ctx.stroke();
   }
+  PF('links');
   // trade lanes (yours) and merchant ships
   for (const t of g.tradeList) {
     if (!t.bb) { let a = 1e9, b2 = 1e9, c = -1e9, e2 = -1e9; for (const p of t.path) { const px = p % W, py = (p / W) | 0; if (px < a) a = px; if (px > c) c = px; if (py < b2) b2 = py; if (py > e2) e2 = py; } t.bb = [a, b2, c, e2]; }
@@ -4157,6 +4170,7 @@ function render(dtS) {
     if (s > .5 && !LG && Math.random() < dtS * 7) addP({ x: q.x - Math.cos(q.a) * 1.2, y: q.y - Math.sin(q.a) * 1.2, vx: 0, vy: 0, life: 1.3, max: 1.3, sz: .55, col: '255,255,255', k: 'foam' });
     drawHull(x, y, q.a, r, g.P[t.owner].color, 'trade');
   }
+  PF('trade');
   if (DB.set.names) {
     for (let i = 1; i < g.P.length; i++) {
       const p = g.P[i]; if (!p.alive || p.n < 10 || Math.sqrt(p.n) * s * .36 < (LG ? 12 : 9)) continue;
@@ -4174,6 +4188,7 @@ function render(dtS) {
       if (size >= 12) { ctx.font = `600 ${size * .8}px "Segoe UI",sans-serif`; const t = fmt(p.troops); ctx.strokeText(t, cx, cy + size * .95); ctx.fillText(t, cx, cy + size * .95); }
     }
   }
+  PF('labels');
   // defence posts: a pulsing aura shows the ground they hold
   if (s > .25) for (let i = 1; i < g.P.length; i++) {
     const q = g.P[i]; if (!q.alive || !q.s.defense.length) continue; const col = q.color.join(',');
@@ -4186,6 +4201,7 @@ function render(dtS) {
       ctx.strokeStyle = `rgba(${col},${.45 + .25 * pu})`; ctx.lineWidth = Math.max(1, s * .22); ctx.setLineDash([R * .22, R * .18]); ctx.lineDashOffset = -T * R * .25; ctx.beginPath(); ctx.arc(x, y, R * .97, 0, 7); ctx.stroke(); ctx.setLineDash([]);
     }
   }
+  PF('defense');
   // rally: the nation's border glows until the effect ends
   for (let i = 1; i < g.P.length; i++) {
     const q = g.P[i]; if (!q.alive || q.rallyUntil <= g.time) continue; const bt = rallyBorder(q); if (!bt.length) continue;
@@ -4204,6 +4220,7 @@ function render(dtS) {
     const pulse = 1 + .12 * Math.sin(T * 3);
     for (let i = 1; i < g.P.length; i++) { const p = g.P[i]; if (!p.alive || p.capital < 0 || (s < 1.4 && i !== ME)) continue; const x = sx(p.capital % W), y = sy((p.capital / W) | 0); if (x < -20 || y < -20 || x > vw + 20 || y > vh + 20) continue; ctx.save(); ctx.translate(x, y); ctx.scale(pulse, pulse); ctx.fillStyle = '#ffd166'; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.lineWidth = 2; ctx.strokeText('★', 0, 0); ctx.fillText('★', 0, 0); ctx.restore(); }
   }
+  PF('rally+bld');
   // warships
   for (const sh of g.ships) {
     const x = sx(sh.x), y = sy(sh.y); if (x < -40 || y < -40 || x > vw + 40 || y > vh + 40) continue;
@@ -4215,6 +4232,7 @@ function render(dtS) {
     if (hf < .995 || sh.owner === ME) { ctx.fillStyle = '#222'; ctx.fillRect(x - r, y + r * 1.1, r * 2, 3); ctx.fillStyle = hf > .55 ? '#4dff88' : hf > .3 ? '#ffd166' : '#ff5a5a'; ctx.fillRect(x - r, y + r * 1.1, r * 2 * hf, 3); }
     if (sh.owner === ME && s > .5) { const ic = !sh.sup ? (sh.mode === 'rtb' ? '⚓' : '⚠') : hf < .995 ? '🔧' : ''; if (ic) { ctx.font = `${Math.max(9, r * 1.4)}px sans-serif`; ctx.fillStyle = '#fff'; ctx.fillText(ic, x, y - r * 1.5); } }
   }
+  PF('ships');
   drawCombat(ctx, now, s, sx, sy, vw, vh); drawFronts(s, sx, sy, vw, vh);
   // gunfire from modern warships
   GM.shots = GM.shots.filter(q => now - q.t0 < 420);
@@ -4238,12 +4256,14 @@ function render(dtS) {
     drawHull(x, y, isNaN(ang) ? 0 : ang, r, g.P[b.att].color, 'boat');
     if (b.hp < 80) { ctx.fillStyle = '#222'; ctx.fillRect(x - r, y + r * 1.2, r * 2, 3); ctx.fillStyle = '#ff5a5a'; ctx.fillRect(x - r, y + r * 1.2, r * 2 * Math.max(0, b.hp / 80), 3); }
   }
+  PF('combat+boats');
   // particles
   for (const p of GM.parts) {
     const x = sx(p.x), y = sy(p.y); if (x < -20 || y < -20 || x > vw + 20 || y > vh + 20) continue;
     const k = Math.max(0, p.life / p.max), rad = Math.max(1, p.sz * s * (p.k === 'foam' ? (1.4 - k * .4) : 1));
     ctx.fillStyle = `rgba(${p.col},${(p.k === 'spark' ? k : p.k === 'foam' ? k * .55 : k * .6).toFixed(3)})`; ctx.beginPath(); ctx.arc(x, y, rad, 0, 7); ctx.fill();
   }
+  PF('particles');
   // incoming strikes
   const pulse2 = .5 + .5 * Math.sin(now / 120);
   for (const m of g.pending) {
@@ -4277,6 +4297,7 @@ function render(dtS) {
     else { const parts = t.text.split('🪙'), fs = 16, ws = parts.map(p => ctx.measureText(p).width), tot = ws.reduce((s, w) => s + w, 0) + (parts.length - 1) * (fs + 3), ta = ctx.textAlign; let cx = x - tot / 2; ctx.textAlign = 'left';
       parts.forEach((p, n) => { if (p) { ctx.strokeText(p, cx, y); ctx.fillText(p, cx, y); } cx += ws[n]; if (n < parts.length - 1) { if (COIN_IMG.complete) ctx.drawImage(COIN_IMG, cx + 1, y - fs * .62, fs, fs); cx += fs + 3; } }); ctx.textAlign = ta; }
     ctx.globalAlpha = 1; }
+  PF('strikes+fx');
   // previews
   if (GM.mx >= 0 && !GM.pointers.size && !modal.classList.contains('show')) {
     const [tx, ty] = toTile(GM.mx, GM.my);
@@ -4326,6 +4347,7 @@ function render(dtS) {
   }
   if (GM.flash2 && now - GM.flash2 < 250) { ctx.fillStyle = `rgba(255,220,150,${.12 * (1 - (now - GM.flash2) / 250)})`; ctx.fillRect(0, 0, vw, vh); }
   if (GM.flash) { const k = (now - GM.flash.t0) / 1400; if (k < 1) { const gr = ctx.createRadialGradient(vw / 2, vh / 2, vh * .2, vw / 2, vh / 2, vh * .9); gr.addColorStop(0, 'rgba(255,220,120,0)'); gr.addColorStop(1, `rgba(255,210,100,${.5 * (1 - k)})`); ctx.fillStyle = gr; ctx.fillRect(0, 0, vw, vh); } else GM.flash = null; }
+  PF('flash+rest');
 }
 
 function perfInit() { let e = document.getElementById('perf'); if (!GM.perf) { if (e) e.remove(); return; } if (!e) { e = document.createElement('div'); e.id = 'perf'; e.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:70;font:600 11px "Anonymous Pro",monospace;color:#9fd;background:rgba(0,0,0,.6);padding:4px 8px;border-radius:6px;pointer-events:none;white-space:pre'; document.body.appendChild(e); } GM.pf = { sim: 0, rend: 0, fr: 16, n: 0 }; GM.simMs = 0; }
@@ -4340,8 +4362,9 @@ function loop(now) {
   else if (g.started && !GM.paused && !g.over) {
     GM.acc += dt * GM.speed; let n = 0; const ts = GM.perf ? performance.now() : 0; while (GM.acc >= 100 && n < 14) { g.update(.1); GM.acc -= 100; n++; } if (n === 14) GM.acc = 0; if (GM.perf && n) GM.simMs = (performance.now() - ts) / n;
   }
-  const dtS = Math.min(.1, dt / 1000), t1 = GM.perf ? performance.now() : 0; stepParts(dtS); render(dtS); updateHud();
-  if (GM.perf) { const t2 = performance.now(), p = GM.pf; p.rend += (t2 - t1 - p.rend) * .1; p.sim += (GM.simMs - p.sim) * .1; p.fr += (dt - p.fr) * .1; if ((++p.n & 15) === 0) document.getElementById('perf').textContent = `frame ${p.fr.toFixed(1)}ms (${(1000 / p.fr).toFixed(0)} fps)\nsim   ${p.sim.toFixed(2)}ms/tick\ndraw  ${p.rend.toFixed(1)}ms\nterrain priority: ${g.opts.xTerrain ? 'on' : 'off'}`; }
+  const dtS = Math.min(.1, dt / 1000), t1 = GM.perf ? performance.now() : 0; if (GM.perf) GM.pl = performance.now(); stepParts(dtS); PF('stepParts'); render(dtS); updateHud(); PF('hud');
+  if (GM.perf) { const t2 = performance.now(), p = GM.pf; p.rend += (t2 - t1 - p.rend) * .1; p.sim += (GM.simMs - p.sim) * .1; p.fr += (dt - p.fr) * .1; if ((++p.n & 15) === 0) { const pt = GM.pt || {}, rows = Object.keys(pt).map(k => [k, pt[k] / 16]).sort((x, y) => y[1] - x[1]).slice(0, 7); GM.pt = {}; const tk = Math.max(1, dt * GM.speed / 100), busy = p.rend + p.sim * tk;
+    document.getElementById('perf').textContent = `frame ${p.fr.toFixed(1)}ms (${(1000 / p.fr).toFixed(0)} fps)\nsim   ${p.sim.toFixed(2)}ms/tick\ndraw  ${p.rend.toFixed(1)}ms  (waiting ${Math.max(0, p.fr - busy).toFixed(1)}ms)\n` + rows.map(r => r[0].padEnd(13) + r[1].toFixed(2) + 'ms').join('\n') + `\nbld ${g.bld.size} links ${g.links.length} parts ${GM.parts.length} ships ${g.ships.length + g.boats.length}\nzoom ${GM.v.s.toFixed(2)} smooth ${GM.noSmooth ? 'off' : 'on'} terrain priority: ${g.opts.xTerrain ? 'on' : 'off'}`; } }
 }
 
 /* ================= MULTIPLAYER · peer-to-peer mesh, lockstep, automatic host migration (no servers, $0) =================
